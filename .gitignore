@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+cockpit/cockpit.config.json
+cockpit/cockpit-engine.log
+*_runs/
+logs/
+ledger.jsonl
+tuning/
+*.gguf
+.env

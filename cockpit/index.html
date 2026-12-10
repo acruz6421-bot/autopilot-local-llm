@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Cockpit · IA local</title>
+<style>
+  :root {
+    --bg: #070a0f;
+    --panel: #0d131c;
+    --panel-2: #121a26;
+    --border: #1e2a3b;
+    --border-hi: #2e435f;
+    --fg: #e6edf7;
+    --muted: #7c8fa8;
+    --cyan: #2ee6d6;
+    --blue: #4c9aff;
+    --green: #38e58d;
+    --amber: #f5b942;
+    --red: #ff5c72;
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg); font-family: var(--sans);
+    overflow: hidden;
+  }
+  .shell {
+    display: grid; grid-template-rows: auto auto 1fr auto;
+    height: 100vh; max-width: 1180px; margin: 0 auto;
+    padding: 14px 18px 16px; gap: 12px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px;
+  }
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand-row { display: flex; align-items: center; gap: 10px; }
+  .brand h1 {
+    margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .brand-sub {
+    font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  }
+  .status-pill {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px; letter-spacing: 0.06em;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .status-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+  }
+  .status-pill.READY { border-color: rgba(56,229,141,.4); color: var(--green); background: rgba(56,229,141,.09); }
+  .status-pill.READY .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-pill.WRITING { border-color: rgba(46,230,214,.5); color: var(--cyan); background: rgba(46,230,214,.12); }
+  .status-pill.WRITING .dot { background: var(--cyan); animation: pulse .8s infinite; }
+  .status-pill.LOADING { border-color: rgba(245,185,66,.5); color: var(--amber); background: rgba(245,185,66,.1); }
+  .status-pill.LOADING .dot { background: var(--amber); animation: pulse .8s infinite; }
+  .status-pill.UNLOADED, .status-pill.OFFLINE { border-color: rgba(255,92,114,.35); color: var(--red); background: rgba(255,92,114,.08); }
+  .status-pill.UNLOADED .dot, .status-pill.OFFLINE .dot { background: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .seg {
+    display: inline-flex; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); font-size: 12px;
+    font-family: var(--mono); padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    transition: .15s;
+  }
+  .seg button.active { background: rgba(76,154,255,.18); color: #dbeafe; }
+  .seg button:hover:not(.active) { color: var(--fg); }
+
+  .btn {
+    background: var(--panel-2); color: var(--fg); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11.5px; padding: 6px 11px; border-radius: 8px;
+    cursor: pointer; transition: .15s;
+  }
+  .btn:hover { border-color: var(--border-hi); background: #172233; }
+  .btn.danger:hover { border-color: rgba(255,92,114,.6); color: var(--red); }
+  .btn.primary { background: rgba(46,230,214,.14); border-color: rgba(46,230,214,.45); color: var(--cyan); }
+  .btn.primary:hover { background: rgba(46,230,214,.22); }
+
+  /* HUD Metrics Grid */
+  .hud {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  }
+  @media (max-width: 820px) { .hud { grid-template-columns: repeat(2, 1fr); } }
+  .card {
+    background: linear-gradient(180deg, var(--panel) 0%, #0a0f17 100%);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 13px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .card-label {
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em;
+    color: var(--muted); text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card-val {
+    font-family: var(--mono); font-size: 24px; font-weight: 700;
+    line-height: 1.15; color: #fff; display: flex; align-items: baseline; gap: 5px;
+  }
+  .card-val.cyan { color: var(--cyan); }
+  .card-val.green { color: var(--green); }
+  .card-unit { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  .card-sub {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .bar {
+    height: 4px; background: #162030; border-radius: 99px; overflow: hidden; margin-top: 3px;
+  }
+  .bar > span {
+    display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--cyan));
+    width: 0%; transition: width .35s ease;
+  }
+  .bar.warn > span { background: linear-gradient(90deg, var(--amber), var(--red)); }
+
+  /* Chat Area */
+  .chat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px;
+    scroll-behavior: smooth;
+  }
+  .empty {
+    margin: auto; text-align: center; max-width: 520px; color: var(--muted);
+  }
+  .empty h2 { margin: 0 0 8px; color: var(--fg); font-size: 16px; }
+  .empty p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
+  .chip {
+    background: var(--panel-2); border: 1px solid var(--border); color: #c7d6ea;
+    font-size: 12px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .msg { display: flex; flex-direction: column; gap: 6px; max-width: 92%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; width: 100%; max-width: 100%; }
+  .bubble {
+    padding: 11px 14px; border-radius: 10px; font-size: 14px; line-height: 1.58;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user .bubble {
+    background: #162740; border: 1px solid #26436d; color: #eef5ff;
+  }
+  .msg.assistant .bubble {
+    background: #0a1019; border: 1px solid var(--border); color: var(--fg);
+  }
+  .msg-meta {
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    display: flex; gap: 12px; padding: 0 4px;
+  }
+  details.think-box {
+    background: #0d1522; border: 1px dashed #2a3b55; border-radius: 8px;
+    padding: 7px 11px; margin-bottom: 8px; font-size: 12.5px; color: #9cb0c9;
+  }
+  details.think-box summary {
+    cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--amber);
+    user-select: none;
+  }
+  pre.code-block {
+    background: #06090e; border: 1px solid #1e2c40; border-radius: 8px;
+    padding: 11px 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px;
+    line-height: 1.48; position: relative; margin: 8px 0;
+  }
+  .copy-btn {
+    position: absolute; top: 6px; right: 6px;
+    background: #142033; color: #a7bdd9; border: 1px solid #253854;
+    border-radius: 6px; font-family: var(--mono); font-size: 10px; padding: 2px 7px; cursor: pointer;
+  }
+  .copy-btn:hover { color: var(--cyan); border-color: var(--cyan); }
+
+  /* Composer */
+  .composer {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .composer textarea {
+    width: 100%; resize: none; border: 0; outline: 0; background: transparent;
+    color: var(--fg); font-family: var(--sans); font-size: 14px; line-height: 1.45;
+    min-height: 44px; max-height: 180px;
+  }
+  .composer-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; position: relative; }
+  .pill {
+    font-family: var(--mono); font-size: 11.5px; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    cursor: pointer; user-select: none; transition: .15s;
+  }
+  .pill:hover { color: var(--fg); border-color: var(--border-hi); }
+  .pill.on { border-color: rgba(76,154,255,.6); background: rgba(76,154,255,.16); color: #dbeafe; }
+  .pill.amber.on { border-color: rgba(245,185,66,.6); background: rgba(245,185,66,.16); color: #fde68a; }
+
+  .prompt-menu {
+    position: absolute; bottom: 38px; left: 0; width: 320px;
+    background: #0f1724; border: 1px solid var(--border-hi); border-radius: 10px;
+    padding: 6px; display: none; flex-direction: column; gap: 4px; z-index: 20;
+    box-shadow: 0 12px 30px rgba(0,0,0,.55);
+  }
+  .prompt-menu.open { display: flex; }
+  .prompt-menu button {
+    text-align: left; background: transparent; border: 0; color: var(--fg);
+    padding: 7px 9px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+  }
+  .prompt-menu button:hover { background: #19263a; color: var(--cyan); }
+
+  .send-btn {
+    border: 0; border-radius: 9px; padding: 8px 16px; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    background: var(--cyan); color: #051318; transition: .15s;
+  }
+  .send-btn:hover { filter: brightness(1.08); }
+  .send-btn.stop { background: var(--red); color: #fff; }
+  .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-row">
+        <h1 id="title">IA local</h1>
+        <span id="statusPill" class="status-pill OFFLINE"><span class="dot"></span><span id="statusText">OFFLINE</span></span>
+      </div>
+      <div class="brand-sub" id="hwSub">&nbsp;</div>
+    </div>
+    <div class="top-actions">
+      <div class="seg" id="profiles" title="Trocar o perfil do motor"></div>
+      <button id="btnLoad" class="btn primary" onclick="loadOrStart()">Subir IA</button>
+      <button id="btnUnload" class="btn danger" onclick="unloadGpu()">Liberar VRAM</button>
+      <button class="btn" onclick="clearChat()">Limpar</button>
+    </div>
+  </header>
+
+  <section class="hud">
+    <div class="card">
+      <div class="card-label"><span>LEITURA</span><span id="cacheTag">cache --</span></div>
+      <div class="card-val cyan"><span id="readTps">--</span><span class="card-unit">tok/s</span></div>
+      <div class="card-sub" id="readSub">aguardando prompt</div>
+    </div>
+    <div class="card">
+      <div class="card-label"><span>ESCRITA</span><span id="mtpTag"></span></div>
+      <div class="card-val green"><span id="writeTps">--</span><span class="card-unit">tok/s</span></div>
+      <div class="card-sub" id="writeSub">&nbsp;</div>
+    </div>
+    <div class="card">
+      <div class="card-label"><span>MEMÓRIA DA PLACA</span><span id="elasticTag"></span></div>
+      <div class="card-val"><span id="vramVal">--</span><span class="card-unit" id="vramUnit">GB</span></div>
+      <div class="bar" id="vramBar"><span></span></div>
+      <div class="card-sub" id="gpuSub">-- °C · -- W · -- MHz</div>
+    </div>
+    <div class="card">
+      <div class="card-label"><span>RAM DO MOTOR</span></div>
+      <div class="card-val"><span id="ramVal">--</span><span class="card-unit">GB</span></div>
+      <div class="card-sub" id="ramSub">&nbsp;</div>
+    </div>
+  </section>
+
+  <main class="chat" id="chat">
+    <div class="empty" id="emptyState">
+      <h2>Sua IA, no seu computador</h2>
+      <p>Roda sem internet e sem mandar nada para fora. Clique em <b>Subir IA</b> se estiver desligada.</p>
+      <div class="chips">
+        <button class="chip" onclick="usePrompt('Explique em 4 pontos como uma IA roda dentro do meu próprio computador.')">Como isso funciona?</button>
+        <button class="chip" onclick="usePrompt('Crie um script Python que organiza os arquivos de uma pasta por tipo e mostra antes o que vai mover.')">Script Python</button>
+        <button class="chip" onclick="usePrompt('Escreva um jogo da cobrinha em um único arquivo HTML.')">Jogo da cobrinha</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="composer">
+    <textarea id="input" rows="2" placeholder="Escreva aqui... (Enter envia, Shift+Enter quebra linha)"></textarea>
+    <div class="composer-bar">
+      <div class="pills">
+        <button id="pillThink" class="pill amber" onclick="toggleThink()">Raciocínio: não</button>
+        <span class="pill on" id="pillProfile"></span>
+        <button class="pill" onclick="togglePrompts()">Prompts ▾</button>
+        <div id="promptMenu" class="prompt-menu">
+          <button onclick="usePrompt('Revise este código procurando a causa do erro e a correção mínima:\n\n')">🔍 Revisar código</button>
+          <button onclick="usePrompt('Resuma em 5 pontos o texto abaixo:\n\n')">📄 Resumir texto</button>
+          <button onclick="usePrompt('Compare as opções em uma tabela (impacto, esforço, risco) e recomende uma: ')">📊 Tabela de decisão</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="liveSpeed" style="font-family:var(--mono);font-size:11.5px;color:var(--cyan)"></span>
+        <button id="sendBtn" class="send-btn" onclick="onSendOrStop()">Enviar</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+let historyMsgs = [];
+let thinkOn = false;
+let currentProfile = '';
+let profiles = {};
+let aborter = null;
+let lastState = 'OFFLINE';
+
+const $ = id => document.getElementById(id);
+
+function toggleThink() {
+  thinkOn = !thinkOn;
+  const el = $('pillThink');
+  el.textContent = thinkOn ? 'Raciocínio: sim' : 'Raciocínio: não';
+  el.classList.toggle('on', thinkOn);
+}
+
+function togglePrompts() {
+  $('promptMenu').classList.toggle('open');
+}
+
+function usePrompt(txt) {
+  $('promptMenu').classList.remove('open');
+  $('input').value = txt;
+  $('input').focus();
+}
+
+function clearChat() {
+  historyMsgs = [];
+  $('chat').innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'empty'; d.id = 'emptyState';
+  d.innerHTML = '<h2>Sessão limpa</h2><p>Pronta pra próxima conversa.</p>';
+  $('chat').appendChild(d);
+}
+
+const post = (path, body = {}) => fetch(path, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+});
+
+async function switchProfile(prof) {
+  if (aborter || prof === currentProfile) return;
+  if (!confirm(`Reiniciar o motor no perfil "${profiles[prof].label}"?`)) return;
+  await post('/api/engine/start', {profile: prof});
+  pollLive();
+}
+
+function updateProfileUI() {
+  const box = $('profiles');
+  if (box.childElementCount !== Object.keys(profiles).length) {
+    box.textContent = '';
+    for (const [key, p] of Object.entries(profiles)) {
+      const b = document.createElement('button');
+      b.dataset.key = key; b.textContent = p.label; b.title = p.desc;
+      b.onclick = () => switchProfile(key);
+      box.appendChild(b);
+    }
+  }
+  for (const b of box.children) b.classList.toggle('active', b.dataset.key === currentProfile);
+  const p = profiles[currentProfile];
+  $('pillProfile').textContent = p ? 'Perfil: ' + p.label : '';
+}
+
+async function loadOrStart() {
+  await post('/api/engine/start', {profile: currentProfile});
+  pollLive();
+}
+
+async function unloadGpu() {
+  if (lastState === 'OFFLINE') return;
+  await post('/api/engine/stop');
+  pollLive();
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderMarkdown(text) {
+  // Simple safe renderer with fenced code blocks + copy button
+  const parts = text.split(/(```[\s\S]*?```)/g);
+  return parts.map(part => {
+    if (part.startsWith('```') && part.endsWith('```')) {
+      const inner = part.slice(3, -3);
+      const nl = inner.indexOf('\n');
+      const code = nl >= 0 ? inner.slice(nl + 1) : inner;
+      const b64 = btoa(unescape(encodeURIComponent(code)));
+      return `<pre class="code-block"><button class="copy-btn" onclick="copyCode('${b64}', this)">Copiar</button><code>${escapeHtml(code)}</code></pre>`;
+    }
+    let h = escapeHtml(part);
+    h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    h = h.replace(/`([^`]+)`/g, '<code style="background:#132033;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px">$1</code>');
+    return h;
+  }).join('');
+}
+
+window.copyCode = function(b64, btn) {
+  const txt = decodeURIComponent(escape(atob(b64)));
+  navigator.clipboard.writeText(txt);
+  btn.textContent = 'Copiado!';
+  setTimeout(() => btn.textContent = 'Copiar', 1200);
+};
+
+function appendMsg(role, content) {
+  const empty = $('emptyState');
+  if (empty) empty.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + role;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = role === 'user' ? escapeHtml(content) : renderMarkdown(content);
+  wrap.appendChild(bubble);
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  wrap.appendChild(meta);
+  $('chat').appendChild(wrap);
+  $('chat').scrollTop = $('chat').scrollHeight;
+  return {wrap, bubble, meta};
+}
+
+function onSendOrStop() {
+  if (aborter) {
+    aborter.abort();
+    return;
+  }
+  sendChat();
+}
+
+async function sendChat() {
+  const inp = $('input');
+  const text = inp.value.trim();
+  if (!text) return;
+  if (lastState === 'OFFLINE' || lastState === 'UNLOADED') {
+    alert('O motor está desligado. Clique em "Subir IA" primeiro.');
+    return;
+  }
+  inp.value = '';
+  historyMsgs.push({role: 'user', content: text});
+  appendMsg('user', text);
+
+  const ui = appendMsg('assistant', '');
+  const btn = $('sendBtn');
+  btn.textContent = 'Parar'; btn.classList.add('stop');
+  aborter = new AbortController();
+
+  let accText = '';
+  let accThink = '';
+  let t0 = performance.now();
+  let tFirst = null;
+  let chunks = 0;
+  let usage = null;
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      signal: aborter.signal,
+      body: JSON.stringify({
+        messages: historyMsgs,
+        max_tokens: thinkOn ? 4096 : 2048,
+        temperature: 0.4,
+        chat_template_kwargs: {enable_thinking: thinkOn}
+      })
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      ui.bubble.textContent = 'Erro: ' + err;
+      return;
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (payload === '[DONE]') continue;
+        let j;
+        try { j = JSON.parse(payload); } catch { continue; }
+        if (j.usage) usage = j.usage;
+        const ch = (j.choices || [])[0];
+        if (!ch) continue;
+        const de = ch.delta || {};
+        const c = de.content || '';
+        const rc = de.reasoning_content || de.reasoning || '';
+        if ((c || rc) && tFirst === null) tFirst = performance.now();
+        if (c) { accText += c; chunks++; }
+        if (rc) { accThink += rc; chunks++; }
+
+        let html = '';
+        if (accThink) {
+          html += `<details class="think-box" open><summary>Raciocínio (${accThink.length} chars)</summary><div style="margin-top:6px;white-space:pre-wrap">${escapeHtml(accThink)}</div></details>`;
+        }
+        html += renderMarkdown(accText);
+        ui.bubble.innerHTML = html;
+        $('chat').scrollTop = $('chat').scrollHeight;
+
+      }
+    }
+    const totalS = (performance.now() - t0) / 1000;
+    const ttftS = tFirst ? ((tFirst - t0) / 1000).toFixed(2) : totalS.toFixed(2);
+    const genS = tFirst ? Math.max((performance.now() - tFirst) / 1000, 0.01) : 0.01;
+    const outTok = (usage && usage.completion_tokens) || chunks;
+    const inTok = (usage && usage.prompt_tokens) || 0;
+    const realTps = outTok > 1 ? ((outTok - 1) / genS).toFixed(1) : '--';
+    ui.meta.innerHTML = `<span>TTFT ${ttftS}s</span><span>${realTps} tok/s</span><span>in ${inTok} · out ${outTok} tok</span>`;
+    historyMsgs.push({role: 'assistant', content: accText});
+    pollLive();
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      ui.meta.textContent = 'Geração interrompida pelo usuário.';
+      if (accText) historyMsgs.push({role: 'assistant', content: accText});
+    } else {
+      ui.bubble.textContent = 'Erro de conexão: ' + e.message;
+    }
+  } finally {
+    aborter = null;
+    $('liveSpeed').textContent = '';
+    btn.textContent = 'Enviar'; btn.classList.remove('stop');
+  }
+}
+
+async function pollLive() {
+  try {
+    const r = await fetch('/api/live', {cache: 'no-store'});
+    const d = await r.json();
+    lastState = d.state;
+    const pill = $('statusPill');
+    pill.className = 'status-pill ' + d.state;
+    $('statusText').textContent = d.state;
+    $('title').textContent = d.title;
+    const bits = [d.gpu && d.gpu.name, d.context_max && Math.round(d.context_max / 1024) + 'K de contexto',
+                  d.engine_name + (d.engine_version ? ' ' + d.engine_version : '')];
+    $('hwSub').textContent = d.error ? '⚠ ' + d.error : bits.filter(Boolean).join(' · ');
+    if (d.profile && !aborter) {
+      currentProfile = d.profile;
+      profiles = d.profiles;
+      updateProfileUI();
+    }
+    $('btnLoad').style.display = (d.state === 'OFFLINE' || d.state === 'UNLOADED') ? 'inline-block' : 'none';
+    $('btnUnload').style.display = (d.state === 'READY' || d.state === 'WRITING' || d.state === 'LOADING') ? 'inline-block' : 'none';
+
+    const t = d.timings || {};
+    $('readTps').textContent = t.read_tps ? Number(t.read_tps).toFixed(1) : '--';
+    $('readSub').textContent = t.prompt_n ? `${t.prompt_n} tok · ${t.prompt_s ?? '--'} s` : 'aguardando prompt';
+    $('cacheTag').textContent = t.cache_n ? `cache ${t.cache_n}` : 'cache 0';
+
+    $('writeTps').textContent = t.write_tps ? Number(t.write_tps).toFixed(1) : '--';
+    $('mtpTag').textContent = t.mtp_pct != null ? `MTP ${t.mtp_pct}%` : '';
+
+    const ex = d.experts || {};
+    $('writeSub').textContent = ex.hit_pct != null ? `cache de experts ${ex.hit_pct}%` : (t.write_tps ? 'última resposta' : '');
+
+    if (d.gpu) {
+      const usedGb = (d.gpu.vram_used_mib / 1024).toFixed(2);
+      const totGb = (d.gpu.vram_total_mib / 1024).toFixed(1);
+      const pct = Math.min(100, Math.round(100 * d.gpu.vram_used_mib / d.gpu.vram_total_mib));
+      $('vramVal').textContent = usedGb;
+      $('vramUnit').textContent = `/ ${totGb} GB`;
+      const bar = $('vramBar');
+      bar.classList.toggle('warn', pct >= 88);
+      bar.querySelector('span').style.width = pct + '%';
+      $('gpuSub').textContent = `${d.gpu.temp_c} °C · ${d.gpu.power_w} W · ${d.gpu.clock_mhz} MHz · ${d.gpu.util_pct}%`;
+    }
+    if (!d.gpu) $('gpuSub').textContent = 'sem leitura da placa (nvidia-smi)';
+    $('elasticTag').textContent = d.vram_elastic == null ? '' : d.vram_elastic ? 'ELÁSTICA' : 'FIXA';
+    $('ramVal').textContent = d.ram_mib ? (d.ram_mib / 1024).toFixed(1) : '--';
+    $('ramSub').textContent = d.ram_mib ? 'em uso agora' : '';
+  } catch (e) {}
+}
+
+$('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    onSendOrStop();
+  }
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.pills')) $('promptMenu').classList.remove('open');
+});
+
+pollLive();
+setInterval(pollLive, 1500);
+</script>
+</body>
+</html>
