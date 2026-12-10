@@ -1,4 +1,7 @@
 """python -m unittest discover tests"""
+import contextlib
+import io
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -76,6 +79,23 @@ class Plano(unittest.TestCase):
         for k in (dict(gpu="NVIDIA GeForce RTX 3060", vram=12, ram=64), dict(ram=16)):
             c = ap.cockpit_config(ap.plan(pc(**k)))
             self.assertIn(c["default_profile"], c["profiles"])
+
+    def test_llama_cpp_por_sistema(self):
+        for os_name, instala, sobe in (("windows", "winget", "llama-server"), ("linux", "llama.app", "llama"),
+                                       ("macos", "brew", "llama-server")):
+            p = ap.plan(pc(ram=16, os_name=os_name))
+            with self.subTest(os_name):
+                self.assertIn(instala, p["install"][0])
+                self.assertEqual(sobe, p["profiles"]["padrao"]["cmd"][0])
+
+    def test_passos_sem_pular_numero(self):
+        for k in (dict(gpu="NVIDIA GeForce RTX 3060", vram=12, ram=64), dict(ram=16, os_name="linux")):
+            hw, saida = pc(**k), io.StringIO()
+            with contextlib.redirect_stdout(saida):
+                ap.print_text(hw, ap.plan(hw))
+            nums = [int(n) for n in re.findall(r"^(\d)\) ", saida.getvalue(), re.M)]
+            self.assertGreaterEqual(len(nums), 3)
+            self.assertEqual(nums, list(range(1, len(nums) + 1)))
 
 
 if __name__ == "__main__":

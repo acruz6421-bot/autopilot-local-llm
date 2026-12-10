@@ -49,9 +49,11 @@ Se `plan.fit` é `false`, diga o motivo com honestidade e pare aqui.
 Use o comando de `plan.install`. Os dois são instaladores oficiais: o do [Strata](https://github.com/Niko1221/Strata)
 é um script baixado e executado na hora, então diga isso ao usuário. Se ele quiser, baixe e mostre antes de rodar.
 
-Abra um terminal novo e confirme: `strata --version` ou `llama-server --version`.
+Abra um terminal novo e confirme: `strata --version`, `llama-server --version` ou, no Linux, `llama version`.
 
-Sem `brew` no Linux, baixe o llama.cpp em <https://github.com/ggml-org/llama.cpp/releases>.
+No Linux, o instalador do llama.cpp põe o programa `llama` em `~/.local/bin`. Se o terminal novo não achar o comando,
+coloque essa pasta no `PATH` do usuário. Se o instalador falhar, há pacotes prontos em
+<https://github.com/ggml-org/llama.cpp/releases>.
 
 ## 4. Subir o modelo
 
@@ -142,7 +144,7 @@ Mais rápido e mais burro não serve. Antes de trocar a configuração do usuár
 
 ## 8. Desfazer
 
-- Desligar: `strata launch --stop`, ou fechar o terminal do `llama-server`.
+- Desligar: `strata launch --stop`, ou fechar o terminal do llama.cpp.
 - Apagar modelos (**PERGUNTE**, são dezenas de GB): `strata models` lista e remove. Os do llama.cpp ficam na pasta de
   cache do Hugging Face.
 - Desinstalar: pelo desinstalador de cada motor. Este repositório não grava nada fora da própria pasta.

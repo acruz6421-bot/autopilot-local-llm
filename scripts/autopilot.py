@@ -8,6 +8,7 @@
 Só biblioteca padrão. NÃO instala, NÃO baixa e NÃO muda nada no sistema: só lê e recomenda.
 """
 import argparse
+import itertools
 import json
 import os
 import platform
@@ -319,7 +320,14 @@ def install_cmds(engine, os_name):
                 "https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o install.sh && sh install.sh"]
     if os_name == "windows":
         return ["winget install ggml.llamacpp"]
+    if os_name == "linux":
+        return ["curl -LsSf https://llama.app/install.sh | sh", 'export PATH="$HOME/.local/bin:$PATH"']
     return ["brew install llama.cpp"]
+
+
+def llama_server(os_name):
+    """O instalador oficial do Linux traz um programa só, 'llama'; winget e brew trazem o 'llama-server'."""
+    return ["llama", "serve"] if os_name == "linux" else ["llama-server"]
 
 
 def gemma_plan(hw, why):
@@ -335,7 +343,7 @@ def gemma_plan(hw, why):
         return {"fit": False, "engine": None, "model": None,
                 "why": why + [f"Libere uns {GEMMA_DISK_GB} GB de disco e rode de novo."]}
     ctx = "16384" if gpu_ok or hw["ram_gib"] >= 15 else "8192"
-    cmd = ["llama-server", "--hf-repo", "google/gemma-4-E4B-it-qat-q4_0-gguf",
+    cmd = [*llama_server(hw["os"]), "--hf-repo", "google/gemma-4-E4B-it-qat-q4_0-gguf",
            "--hf-file", "gemma-4-E4B_q4_0-it.gguf", "-c", ctx, "-ngl", "99" if gpu_ok else "0",
            "--host", "127.0.0.1", "--port", "8080"]
     return {"fit": True, "engine": "llama.cpp", "model": "Gemma 4 E4B (QAT q4_0)", "download_gb": 5.2,
@@ -377,7 +385,7 @@ def cockpit_config(p):
         profiles[key] = {"label": v["label"], "desc": v["desc"], "start": cmd}
     return {"title": p["model"], "engine_name": p["engine"], "engine_base": "http://127.0.0.1:8080",
             "port": 18089, "stop": ["strata", "launch", "--stop"] if strata else None,
-            "process_names": ["strata", "strata-q4-lite"] if strata else ["llama-server"],
+            "process_names": ["strata", "strata-q4-lite"] if strata else ["llama-server", "llama"],
             "engine_log": None, "default_profile": p["default"], "profiles": profiles}
 
 
@@ -405,17 +413,19 @@ def print_text(hw, p):
     print(f"  Modelo   : {p['model']}")
     print(f"  Motor    : {p['engine']}")
     print(f"  Download : cerca de {p['download_gb']:g} GB, em {p['disk']['path']} ({p['disk']['kind']})")
-    print("\n1) INSTALAR O MOTOR")
+    passos = itertools.count(1)
+    print(f"\n{next(passos)}) INSTALAR O MOTOR")
     for c in p["install"]:
         print("  " + c)
     if p["plan_check"]:
-        print("\n2) CONFERIR ANTES DE BAIXAR (não muda nada)")
+        print(f"\n{next(passos)}) CONFERIR ANTES DE BAIXAR (não muda nada)")
         print("  " + shell_join(p["plan_check"]))
-    print("\n3) SUBIR")
+    print(f"\n{next(passos)}) SUBIR")
     for k, v in p["profiles"].items():
         print(f"  [{v['label']}] {v['desc']}{' (comece por este)' if k == p['default'] else ''}")
         print("  " + shell_join(v["cmd"]))
-    print("\n4) TESTAR\n  python scripts/validate.py --base http://127.0.0.1:8080")
+    py = "python" if hw["os"] == "windows" else "python3"
+    print(f"\n{next(passos)}) TESTAR\n  {py} scripts/validate.py --base http://127.0.0.1:8080")
 
 
 def main():
