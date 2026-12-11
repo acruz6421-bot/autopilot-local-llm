@@ -1,5 +1,7 @@
 # Autopilot Local LLM
 
+**Português** · [English](README.en.md)
+
 **Sua IA instala a melhor IA local para o seu computador.**
 
 Cada PC é diferente, então um tutorial fixo quebra na metade deles. Aqui você cola um texto no seu agente de IA e ele
